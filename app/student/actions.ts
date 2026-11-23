@@ -22,7 +22,7 @@ import {
   generalExamTotalMismatchMessage,
   isGeneralExamScoresIncomplete,
 } from "@/lib/exam-results-validation";
-import { GENERIC_DB_ERROR, dbError } from "@/lib/errors";
+import { GENERIC_DB_ERROR, dbError, withDbHints } from "@/lib/errors";
 import { checkQuestionBankSave, durationOnlyCountsRequired, hasWatchedVideo, zeroFillQuestionCounts } from "@/lib/question-bank-validation";
 import { parseInput, uuidSchema } from "@/lib/validation";
 import { mondayOf } from "@/lib/date";
@@ -89,7 +89,7 @@ async function recomputeTopicStats(supabase: SupabaseClient, studentId: string, 
     p_course_id: courseId,
     p_topic_id: topicId ?? "karma",
   });
-  if (error) throw dbError(error);
+  if (error) throw dbError(error, "konu istatistiği");
 }
 
 // Paragraf ve Problem Çizelgesi (migration 0091): a "paragraf"/"problem"
@@ -209,7 +209,8 @@ export async function updateTaskProgress(taskId: string, patch: TaskProgressPatc
       Sentry.captureException(e);
       return { ok: false, error: GENERIC_DB_ERROR };
     }
-    return { ok: false, error: e.message };
+    // (a database failure keeps its generic text but now says which step and which SQLSTATE -- see withDbHints)
+    return { ok: false, error: withDbHints(e) };
   }
 }
 
@@ -476,7 +477,7 @@ async function updateTaskProgressInternal(taskId: string, patch: TaskProgressPat
     .select("*")
     .single();
 
-  if (error) throw dbError(error);
+  if (error) throw dbError(error, "görevi kaydetme");
 
   // Any task carrying a score (question_bank, branch_exam, ...) folds
   // straight into that day's student_daily_stats -- there's no separate
@@ -550,7 +551,7 @@ export async function setVideoLinkWatched(taskId: string, url: string, watched: 
       Sentry.captureException(e, { extra: { taskId } });
       return { ok: false, error: GENERIC_DB_ERROR };
     }
-    return { ok: false, error: e.message };
+    return { ok: false, error: withDbHints(e) };
   }
 }
 
@@ -582,7 +583,7 @@ async function setVideoLinkWatchedInternal(taskId: string, url: string, watched:
     .eq("id", v.taskId)
     .select("*")
     .single();
-  if (error) throw dbError(error);
+  if (error) throw dbError(error, "video işareti");
 
   revalidatePath("/student");
   return data;
@@ -871,7 +872,7 @@ async function recomputeDailyStats(
 ) {
   void studentId;
   const { data, error } = await supabase.rpc("recompute_student_daily_stats", { p_entry_date: entryDate }).single();
-  if (error) throw dbError(error);
+  if (error) throw dbError(error, "günlük istatistik");
   return data;
 }
 
