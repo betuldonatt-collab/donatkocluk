@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { lockButtonState } from "./progress-lock-ui";
+import { lockButtonState, lockStatusLine } from "./progress-lock-ui";
+import { addDaysISO as addDays, isTaskFrozen } from "./progress-lock-scope";
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The button on the schedule board
@@ -421,5 +422,74 @@ describe("lockButtonState with the window start: a lock is never shown on a wind
     expect(src).toContain("weekStart: weekDays[0].date");
     expect(src).toContain("{lockInsideWeek && (");
     expect(src).not.toContain("!weekLocked && lockedToday");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Switching to another week after a lock (the board moves one day at a time, or jumps to any date)
+// ---------------------------------------------------------------------------------------------------------------------------------
+describe("after a lock, no window the coach switches to afterwards shows as locked unless it really has locked days", () => {
+  // the board's rolling window: 7 days starting at any date
+  const windowAt = (start: string) => ({ weekStart: start, weekEnd: addDays(start, 6) });
+
+  it("lock the window on screen, then step forward a day at a time: every later window is plain open (no banner, no Kilidi Aç)", async () => {
+    // the coach is on the window that starts today and presses "Programı Kilitle"
+    const result = await lockCurrentCycle(STUDENT, addDays(TODAY, 6));
+    expect(result.ok).toBe(true);
+    const lockDay = (result as { lockedThroughDate: string }).lockedThroughDate;
+    expect(lockDay).toBe(TODAY);
+
+    for (let i = 1; i <= 60; i++) {
+      const w = windowAt(addDays(TODAY, i)); // "Bir gün ileri" i times
+      const s = lockButtonState({ lockedThroughDate: lockDay, today: TODAY, ...w });
+      expect(s, "window starting today+" + i).toEqual({ weekFrozen: false, partial: false, lockedToday: true, showUnlock: false });
+      for (let d = 0; d < 7; d++) expect(isTaskFrozen(addDays(w.weekStart, d), lockDay)).toBe(false);
+    }
+  });
+
+  it("the same when the lock was made on a past window: stepping on to the following windows (up to today and beyond) never shows a lock", async () => {
+    const result = await lockCurrentCycle(STUDENT, DAYS_AGO(10));
+    const lockDay = (result as { lockedThroughDate: string }).lockedThroughDate;
+    expect(lockDay).toBe(PLUS(-9));
+    for (let i = -9; i <= 60; i++) {
+      const w = windowAt(PLUS(i));
+      expect(lockButtonState({ lockedThroughDate: lockDay, today: TODAY, ...w }), "window starting " + PLUS(i)).toMatchObject({ weekFrozen: false, partial: false, showUnlock: false });
+    }
+  });
+
+  it("walking back the other way, a window is frozen exactly when it ends before the lock day, partial exactly when the lock day falls inside it", () => {
+    const lockDay = TODAY;
+    for (let i = -40; i <= 40; i++) {
+      const start = PLUS(i);
+      const w = windowAt(start);
+      const s = lockButtonState({ lockedThroughDate: lockDay, today: TODAY, ...w });
+      const frozenDays = Array.from({ length: 7 }, (_, d) => isTaskFrozen(addDays(start, d), lockDay));
+      expect(s.weekFrozen, start).toBe(frozenDays.every(Boolean));
+      expect(s.weekFrozen || s.partial, start).toBe(frozenDays.some(Boolean) || (start <= TODAY && TODAY <= w.weekEnd));
+    }
+  });
+
+  it("the board always names where the lock stands; a lock day LATER than today is flagged, never presented as normal", () => {
+    expect(lockStatusLine(null, TODAY)).toBeNull();
+    expect(lockStatusLine(TODAY, TODAY)).toEqual({ text: expect.stringContaining("önceki günler kilitli"), anomaly: false });
+    const bad = lockStatusLine(PLUS(3), TODAY);
+    expect(bad?.anomaly).toBe(true);
+    expect(bad?.text).toContain("bugünden ileride");
+  });
+
+  it("the board renders that line next to the lock button", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("app/coach/students/[id]/schedule/schedule-board.tsx", "utf8");
+    expect(src).toContain("lockStatusLine(lockedThroughDate, today)");
+    expect(src).toContain('data-testid="lock-status"');
+  });
+
+  it("the student side freezes by the very same comparison (a task is locked only when its own date is before the lock day)", async () => {
+    const { readFileSync } = await import("node:fs");
+    for (const file of ["app/student/page.tsx", "app/student/actions.ts"]) {
+      const src = readFileSync(file, "utf8");
+      expect(src, file).toContain("t.task_date < lockedThroughDate");
+    }
+    expect(readFileSync("app/student/actions.ts", "utf8")).toContain("weekEndV < lockedThroughDate");
   });
 });

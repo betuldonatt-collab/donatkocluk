@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { friendlyError } from "@/lib/friendly-error";
-import { lockButtonState } from "@/lib/progress-lock-ui";
+import { lockButtonState, lockStatusLine } from "@/lib/progress-lock-ui";
 import { lockScopeEnd } from "@/lib/progress-lock-scope";
 import {
   DndContext,
@@ -319,6 +319,7 @@ export function ScheduleBoard({
     weekEnd: weekDays[6].date,
   });
   const lockDayLabel = lockedThroughDate ? lockedThroughDate.split("-").reverse().join(".") : "";
+  const lockStatus = lockStatusLine(lockedThroughDate, today);
 
   // Locking is no longer per-week -- it's a single "lock the student's
   // current open cycle up to today" action, so this only needs to run once
@@ -821,6 +822,14 @@ export function ScheduleBoard({
             {showUnlock ? <LockOpen className="size-4" /> : <Lock className="size-4" />}
             {lockBusy ? "İşleniyor..." : showUnlock ? "Kilidi Aç" : "Programı Kilitle / Değerlendir"}
           </Button>
+        )}
+        {lockStatus && (
+          <span
+            data-testid="lock-status"
+            className={cn("text-xs", lockStatus.anomaly ? "text-destructive font-medium" : "text-muted-foreground")}
+          >
+            {lockStatus.text}
+          </span>
         )}
 
         {/* Independent from "Yeni Görev Ekle" below -- opens EventDialog

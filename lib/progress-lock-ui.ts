@@ -33,3 +33,15 @@ export function lockButtonState(input: { lockedThroughDate: string | null; today
       : (weekStart < lockedThroughDate && lockedThroughDate <= weekEnd) || (lockedToday && weekStart <= today && today <= weekEnd));
   return { weekFrozen, partial, lockedToday, showUnlock: weekFrozen || partial };
 }
+
+// The one line the board always shows next to the lock button, whichever week is on screen: WHERE the lock stands, so a coach (and a screenshot
+// of the board) can tell at a glance what the program is locked through. A lock day LATER than today can only come from a bad row (the app never
+// writes one) -- it is flagged so it can be undone instead of silently freezing the weeks ahead.
+export type LockStatusLine = { text: string; anomaly: boolean } | null;
+
+export function lockStatusLine(lockedThroughDate: string | null, today: string): LockStatusLine {
+  if (lockedThroughDate === null) return null;
+  const label = lockedThroughDate.split("-").reverse().join(".");
+  if (lockedThroughDate > today) return { text: `Kilit tarihi bugünden ileride (${label}) -- “Kilidi Aç” ile kaldır`, anomaly: true };
+  return { text: `${label} tarihinden önceki günler kilitli`, anomaly: false };
+}
