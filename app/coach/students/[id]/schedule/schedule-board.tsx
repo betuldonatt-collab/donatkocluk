@@ -312,7 +312,13 @@ export function ScheduleBoard({
   // cycle-wide action now (lib/completion.ts), not a per-week flag, so a
   // week straddling the boundary shows individual frozen task cards instead
   // of this banner.
-  const { weekFrozen: weekLocked, lockedToday, showUnlock } = lockButtonState({ lockedThroughDate, today, weekEnd: weekDays[6].date });
+  const { weekFrozen: weekLocked, partial: lockInsideWeek, showUnlock } = lockButtonState({
+    lockedThroughDate,
+    today,
+    weekStart: weekDays[0].date,
+    weekEnd: weekDays[6].date,
+  });
+  const lockDayLabel = lockedThroughDate ? lockedThroughDate.split("-").reverse().join(".") : "";
 
   // Locking is no longer per-week -- it's a single "lock the student's
   // current open cycle up to today" action, so this only needs to run once
@@ -336,7 +342,7 @@ export function ScheduleBoard({
     const [sy, sm, sd] = scopeEnd.split("-");
     const message = next
       ? `Programı ${sd}.${sm}.${sy} tarihine kadar (o gün dahil) kilitlemek istediğine emin misin? Öğrenci bu tarihe kadarki görevleri artık düzenleyemez. Sonraki günler ve haftalar açık kalır.`
-      : "Son kilitlemeyi geri almak istediğine emin misin? Öğrenci tekrar düzenleyebilecek.";
+      : `Son kilitlemeyi geri almak istediğine emin misin? ${lockDayLabel} tarihinden önceki günlerin kilidi kalkar (varsa bir önceki kilide kadar); öğrenci tekrar düzenleyebilecek.`;
     if (!confirm(message)) return;
 
     setLockBusy(true);
@@ -917,10 +923,10 @@ export function ScheduleBoard({
           Bu hafta kilitli -- öğrenci artık bu haftanın görevlerini düzenleyemez. Tamamlanma oranı sabitlendi.
         </div>
       )}
-      {!weekLocked && lockedToday && (
+      {lockInsideWeek && (
         <div className="border-border bg-muted/40 text-muted-foreground flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
           <Lock className="size-4 shrink-0" />
-          Program bugüne kadar kilitlendi -- önceki günlerin görevleri artık düzenlenemez; bugün ve sonrası açık. Geri almak için “Kilidi Aç”.
+          Program {lockDayLabel} tarihinden önceki günler için kilitli -- o gün ve sonrası açık. Geri almak için “Kilidi Aç”.
         </div>
       )}
 

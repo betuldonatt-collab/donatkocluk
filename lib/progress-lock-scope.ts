@@ -61,7 +61,7 @@ export function planLock(input: { today: string; throughDate?: string | null; la
       error:
         boundary === today && lastLockDay === today
           ? "Program bugün zaten kilitlendi."
-          : `Bu hafta zaten kilitli: program ${formatDay(lastLockDay)} tarihinden önceki günler için kilitli.`,
+          : `Bu hafta zaten kilitli: program ${formatDay(lastLockDay)} tarihinden önceki günler için kilitli. Farklı bir tarihe kilitlemek için önce "Kilidi Aç" ile son kilidi kaldır.`,
     };
   }
   // The first lock of a student has no earlier lock to start from: the same 7-day stretch the percentages use before any lock.

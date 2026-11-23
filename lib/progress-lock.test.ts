@@ -18,9 +18,9 @@ describe("lockButtonState: when the lock button reads 'Kilidi Aç'", () => {
 
   it("a past week that is entirely before the lock day is frozen and offers the unlock (as before)", () => {
     const s = lockButtonState({ lockedThroughDate: today, today, weekEnd: "2026-10-12" });
-    expect(s).toEqual({ weekFrozen: true, lockedToday: true, showUnlock: true });
+    expect(s).toEqual({ weekFrozen: true, partial: false, lockedToday: true, showUnlock: true });
     const older = lockButtonState({ lockedThroughDate: "2026-10-15", today, weekEnd: "2026-10-12" });
-    expect(older).toEqual({ weekFrozen: true, lockedToday: false, showUnlock: true });
+    expect(older).toEqual({ weekFrozen: true, partial: false, lockedToday: false, showUnlock: true });
   });
 
   it("never locked, or locked on an earlier day and viewing a window that reaches the lock day: the button offers to lock", () => {
@@ -366,5 +366,60 @@ describe("lockCurrentCycle(studentId, throughDate): the lock reaches the viewed 
     expect(src).toContain("lockCurrentCycle(studentId, weekDays[6].date)");
     expect(src).toContain("lockScopeEnd(weekDays[6].date, today)");
     expect(src).toContain("Sonraki günler ve haftalar açık kalır");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The board says what is true about the week ON SCREEN
+// ---------------------------------------------------------------------------------------------------------------------------------
+describe("lockButtonState with the window start: a lock is never shown on a window it does not touch", () => {
+  const today = "2026-11-25"; // a Wednesday; the weeks are Mon-Sun
+  const win = (weekStart: string, weekEnd: string) => ({ weekStart, weekEnd });
+  const THIS_WEEK = win("2026-11-23", "2026-11-29");
+  const NEXT_WEEK = win("2026-11-30", "2026-12-06");
+  const IN_TWO_MONTHS = win("2027-01-25", "2027-01-31");
+  const LAST_WEEK = win("2026-11-16", "2026-11-22");
+
+  it("a lock made today: the current week shows it (partial), the weeks AFTER it show nothing -- no banner, no Kilidi Aç", () => {
+    const cur = lockButtonState({ lockedThroughDate: today, today, ...THIS_WEEK });
+    expect(cur).toEqual({ weekFrozen: false, partial: true, lockedToday: true, showUnlock: true });
+    for (const w of [NEXT_WEEK, IN_TWO_MONTHS]) {
+      const s = lockButtonState({ lockedThroughDate: today, today, ...w });
+      expect(s.weekFrozen).toBe(false);
+      expect(s.partial).toBe(false);
+      expect(s.showUnlock).toBe(false);
+    }
+    expect(lockButtonState({ lockedThroughDate: today, today, ...LAST_WEEK })).toMatchObject({ weekFrozen: true, partial: false, showUnlock: true });
+  });
+
+  it("a lock of an older week: that week and the ones before are frozen; the week right after it, the current week and later ones are plain open", () => {
+    const boundary = "2026-11-16"; // locked through last week's... Sunday 15th
+    expect(lockButtonState({ lockedThroughDate: boundary, today, ...win("2026-11-09", "2026-11-15") }).weekFrozen).toBe(true);
+    for (const w of [LAST_WEEK, THIS_WEEK, NEXT_WEEK]) {
+      const s = lockButtonState({ lockedThroughDate: boundary, today, ...w });
+      expect(s, w.weekStart).toMatchObject({ weekFrozen: false, partial: false, lockedToday: false, showUnlock: false });
+    }
+  });
+
+  it("a lock day in the middle of a week: that week is partial (earlier days locked), none of the later ones show anything", () => {
+    const boundary = "2026-11-18"; // a Wednesday
+    expect(lockButtonState({ lockedThroughDate: boundary, today, ...LAST_WEEK })).toMatchObject({ weekFrozen: false, partial: true, showUnlock: true });
+    expect(lockButtonState({ lockedThroughDate: boundary, today, ...THIS_WEEK })).toMatchObject({ partial: false, showUnlock: false });
+  });
+
+  it("a lock made today on a Monday: the window that begins today still offers the undo", () => {
+    expect(lockButtonState({ lockedThroughDate: "2026-11-23", today: "2026-11-23", ...THIS_WEEK })).toMatchObject({ partial: true, showUnlock: true });
+  });
+
+  it("never locked: nothing anywhere", () => {
+    for (const w of [LAST_WEEK, THIS_WEEK, NEXT_WEEK]) expect(lockButtonState({ lockedThroughDate: null, today, ...w })).toEqual({ weekFrozen: false, partial: false, lockedToday: false, showUnlock: false });
+  });
+
+  it("the board passes the window start and shows the banner only for a window the lock touches", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("app/coach/students/[id]/schedule/schedule-board.tsx", "utf8");
+    expect(src).toContain("weekStart: weekDays[0].date");
+    expect(src).toContain("{lockInsideWeek && (");
+    expect(src).not.toContain("!weekLocked && lockedToday");
   });
 });
