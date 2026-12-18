@@ -61,6 +61,11 @@ export const COACH_LANDING_PATH = "/coach/dashboard";
 
 export const COACH_NAV_ITEMS: TourNavItem[] = [
   { href: "/coach/dashboard", label: "Ana Sayfa", blurb: "Günlük özetini, bekleyen onaylarını ve uyarılarını burada görürsün." },
+  {
+    href: "/coach/checklist",
+    label: "Check List",
+    blurb: "Bugün ilgilenmen gereken öğrenciler, her biri tek kartta: neden, bugünkü görevleri, hazır mesaj taslağı ve arama düğmesi.",
+  },
   { href: "/coach/notifications", label: "Bildirimler", blurb: "Öğrencilerinden gelen bildirimler burada birikir." },
   {
     href: "/coach/students",

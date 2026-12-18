@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bell, Calendar, ChevronLeft, ChevronRight, Home, Megaphone, Settings, Timer, User, Users } from "lucide-react";
+import { BarChart3, Bell, Calendar, ChevronLeft, ChevronRight, Home, ListChecks, Megaphone, Settings, Timer, User, Users } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/ui/brand-logo";
@@ -17,6 +17,7 @@ import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 
 const NAV_ITEMS = [
   { href: "/coach/dashboard", label: "Ana Sayfa", icon: Home },
+  { href: "/coach/checklist", label: "Check List", icon: ListChecks },
   { href: "/coach/notifications", label: "Bildirimler", icon: Bell },
   { href: "/coach/students", label: "Öğrencilerim", icon: Users },
   { href: "/coach/stopwatch", label: "Kronometre Yarışması", icon: Timer },

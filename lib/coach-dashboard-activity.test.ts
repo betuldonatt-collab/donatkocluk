@@ -130,7 +130,8 @@ describe("the other places that used to count tasks now use the weighted math", 
   const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
   it("the coach dashboard's low-performance alert and the notification thresholds are effort-weighted", () => {
-    const dash = read("../app/coach/dashboard/page.tsx");
+    // The alert rules moved out of the dashboard page into lib/coach-alerts.ts (shared with the Check List page): same code, same rule.
+    const dash = read("../lib/coach-alerts.ts");
     expect(dash).toContain("completionPercent(b)");
     expect(dash).not.toContain("Math.round((b.done / b.total) * 100)");
     const notifications = read("../app/coach/notifications/page.tsx");
