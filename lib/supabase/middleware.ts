@@ -106,8 +106,9 @@ export async function updateSession(request: NextRequest) {
         return supabaseResponse;
       }
 
-      // No auth cookie at all -- genuinely unauthenticated.
-      console.error("[proxy] no user in middleware", { path, routeRole });
+      // No auth cookie at all -- genuinely unauthenticated. Ordinary (someone
+      // signed out opening a page), so not an error in the logs.
+      console.log("[proxy] no user in middleware", { path, routeRole });
       return redirectKeepingCookies(request, supabaseResponse, "/");
     }
 

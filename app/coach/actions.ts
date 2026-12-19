@@ -26,6 +26,7 @@ import { creditedSecondsFromMinutes, formatFocusDuration } from "@/lib/focus-app
 import { aytTrackOf, courseDisplayName, findCourseById, findTopicById } from "@/lib/curriculum";
 import { curriculumCourseIdsFor } from "@/lib/curriculum/cohort";
 import { GENERIC_DB_ERROR, dbError } from "@/lib/errors";
+import { lookUpYoutubeTitle } from "@/lib/youtube-title-fetch";
 import { nonEmptyText, parseInput, uuidSchema } from "@/lib/validation";
 import { mondayOf, stopwatchLogicalDateIso } from "@/lib/date";
 import { fetchAllPages } from "@/lib/paged-select";
@@ -2575,23 +2576,9 @@ export async function deleteAssignedTask(studentId: string, taskId: string) {
 
 const YOUTUBE_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "music.youtube.com"]);
 
-// Fetches the official title of a pasted YouTube URL so the coach doesn't
-// have to type it -- via YouTube's own oEmbed endpoint (the standard,
-// purpose-built way to do this: www.youtube.com/oembed?url=...), not by
-// scraping the watch page's HTML. The watch page is a heavily JS-rendered
-// SPA -- a plain server-side fetch of it (no JS execution) often doesn't
-// contain the real title in a <title> tag at all, or gets served a
-// consent/interstitial page instead, which is exactly why titles were
-// silently coming back empty and every video link fell back to the
-// generic "Video" label. oEmbed always returns clean, already-decoded
-// JSON regardless of any of that -- no HTML parsing needed at all.
-//
-// The host check runs before the call purely to reject obviously
-// non-YouTube input early (and skip a wasted round-trip); it's not load-
-// bearing for safety the way it would be for a raw fetch of an arbitrary
-// URL, since the actual outbound request always goes to the fixed
-// www.youtube.com host either way -- the pasted URL is just a query
-// parameter YouTube's own service resolves, not a host our server fetches.
+// Fetches the title of a pasted YouTube URL so the coach doesn't have to type
+// it (lib/youtube-title-fetch.ts: oEmbed, then the watch page). Whatever is
+// pasted, the server only ever requests www.youtube.com.
 //
 // Never throws -- every failure mode (bad URL, network error, malformed
 // response, video without a title) resolves to null, matching the
@@ -2606,28 +2593,9 @@ export async function fetchYoutubeTitle(url: string): Promise<string | null> {
   if (!YOUTUBE_HOSTS.has(parsed.hostname)) return null;
 
   try {
-    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`;
-    const res = await fetch(oembedUrl);
-    if (!res.ok) {
-      // TEMPORARY diagnostic (remove once title-fetching is confirmed
-      // working in production) -- the request succeeding from a local
-      // machine doesn't prove it succeeds from Vercel's own outbound IPs;
-      // some public APIs rate-limit or block known datacenter ranges
-      // differently than residential ones. This is the one piece of
-      // evidence that distinguishes that from every other failure mode.
-      const bodySnippet = await res.text().catch(() => "(could not read body)");
-      console.error("[fetchYoutubeTitle] oEmbed request failed:", { url, status: res.status, statusText: res.statusText, bodySnippet: bodySnippet.slice(0, 500) });
-      Sentry.captureMessage("fetchYoutubeTitle: oEmbed request failed", { extra: { url, status: res.status, statusText: res.statusText, bodySnippet: bodySnippet.slice(0, 500) } });
-      return null;
-    }
-    const data: unknown = await res.json();
-    if (typeof data !== "object" || data === null || !("title" in data) || typeof (data as { title: unknown }).title !== "string") {
-      console.error("[fetchYoutubeTitle] oEmbed response had no usable title field:", { url, data });
-      Sentry.captureMessage("fetchYoutubeTitle: oEmbed response missing title", { extra: { url, data } });
-      return null;
-    }
-    const title = (data as { title: string }).title.trim();
-    return title || null;
+    const found = await lookUpYoutubeTitle(parsed);
+    if (found.title === null) console.warn("[fetchYoutubeTitle] no title found:", { url, reason: found.reason });
+    return found.title;
   } catch (e) {
     console.error("[fetchYoutubeTitle] unexpected error:", { url, error: e });
     Sentry.captureException(e, { extra: { url } });
