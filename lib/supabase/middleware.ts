@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { perfFetch } from "@/lib/perf-log";
+import { passesQuickCheck } from "@/lib/supabase/quick-gate";
 import { applyRememberMeCookieOptions, isRememberMe, REMEMBER_ME_COOKIE_NAME, rememberMeCookieOptions } from "@/lib/remember-me";
 
 const ROLE_HOME: Record<string, string> = {
@@ -71,21 +72,26 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  // Snapshot BEFORE calling getUser() -- a successful refresh inside that
-  // call rewrites request.cookies via setAll above, so checking cookies
-  // afterward would no longer reflect what the browser actually sent in.
+  // Snapshot BEFORE any auth call -- a refresh (or a failed one) inside it
+  // rewrites request.cookies via setAll above, so checking cookies afterward
+  // would no longer reflect what the browser actually sent in.
   const hadAuthCookie = request.cookies
     .getAll()
     .some((cookie) => AUTH_COOKIE_PATTERN.test(cookie.name));
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
 
   const path = request.nextUrl.pathname;
   const routeRole = PROTECTED_ROLES.find(
     (role) => path === `/${role}` || path.startsWith(`/${role}/`),
   );
+
+  // A signed-in person on their own panel: checked here without asking the
+  // far-away auth server (lib/supabase/quick-gate.ts). Anything else goes on
+  // below, unchanged.
+  if (routeRole && (await passesQuickCheck(supabase, routeRole))) return supabaseResponse;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   if (routeRole) {
     if (!user) {
